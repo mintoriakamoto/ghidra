@@ -928,17 +928,26 @@ public final class FileUtilities {
 	 * {@code untrustedPathname} that is safe from 
 	 * <a href="https://en.wikipedia.org/wiki/Directory_traversal_attack"> path traversal 
 	 * attacks</a>}
-	 * 
+	 * <p>
+	 * Both the normalized and the {@link File#getCanonicalPath() canonical} paths are checked, so
+	 * a pathname that escapes {@code secureBaseDir} through a symbolic link (in any existing part
+	 * of the path) is also refused.
+	 *
 	 * @param secureBaseDir The trusted base directory from which to create the {@link File}
 	 * @param untrustedPathname A pathname relative to the {@code baseDir} used to form the new {@link File},
 	 *   possibly supplied or controlled by an attacker
-	 * @throws IOException if a path traversal attack is detected
+	 * @throws IOException if a path traversal attack is detected, or if an I/O error occurs while
+	 *   resolving the canonical paths
 	 */
 	public static File getSecureFile(File secureBaseDir, String untrustedPathname)
 			throws IOException {
 		File f = new File(secureBaseDir, untrustedPathname);
 		if (!startsWith(secureBaseDir.getPath(), f.getPath())) {
 			throw new IOException("Path traversal detected! '%s' escapes '%s'"
+					.formatted(untrustedPathname, secureBaseDir));
+		}
+		if (!startsWith(secureBaseDir.getCanonicalPath(), f.getCanonicalPath())) {
+			throw new IOException("Path traversal detected! '%s' escapes '%s' via a link"
 					.formatted(untrustedPathname, secureBaseDir));
 		}
 		return f;
@@ -1310,6 +1319,23 @@ public final class FileUtilities {
 	 * @param f The file (or directory) to set the permissions of.
 	 */
 	public static void setOwnerOnlyPermissions(File f) {
+		// Where the file system has POSIX permissions, change them in one step: in the steps
+		// below even the owner briefly cannot read or write, and another process using the same
+		// directory (such as the user temp directory) fails to create files in it.
+		try {
+			Path path = f.toPath();
+			Set<PosixFilePermission> permissions = Files.getPosixFilePermissions(path);
+			permissions.removeAll(EnumSet.of(PosixFilePermission.GROUP_READ,
+				PosixFilePermission.GROUP_WRITE, PosixFilePermission.OTHERS_READ,
+				PosixFilePermission.OTHERS_WRITE));
+			permissions.add(PosixFilePermission.OWNER_READ);
+			permissions.add(PosixFilePermission.OWNER_WRITE);
+			Files.setPosixFilePermissions(path, permissions);
+			return;
+		}
+		catch (UnsupportedOperationException | IOException e) {
+			// fall back to the File methods
+		}
 		// It's not clear from the below methods' documentation if you have to first
 		// clear permissions for everyone before setting them for just the owner.
 		// We'll do the (possibly) extra step though to ensure we get the behavior

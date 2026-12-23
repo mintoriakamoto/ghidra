@@ -1285,7 +1285,8 @@ void Architecture::parseCompilerConfig(DocumentStorage &store)
     else if (subId == ELEM_EVAL_CURRENT_PROTOTYPE)
       decodeProtoEval(decoder);
     else if (subId == ELEM_CALLFIXUP) {
-      pcodeinjectlib->decodeInject(archid+" : compiler spec", "", InjectPayload::CALLFIXUP_TYPE, decoder);
+      string injectName = decoder.peekString(ATTRIB_NAME);
+      pcodeinjectlib->decodeInject(archid+" : compiler spec", injectName, InjectPayload::CALLFIXUP_TYPE, decoder);
     }
     else if (subId == ELEM_CALLOTHERFIXUP) {
       userops.decodeCallOtherFixup(decoder,this);
@@ -1429,6 +1430,7 @@ void Architecture::resetDefaultsInternal(void)
   readonlypropagate = false;
   nan_ignore_all = false;
   nan_ignore_compare = true;	// Ignore only NaN operations associated with floating-point comparisons by default
+  undo_strength_reduction = true;
   alias_block_level = 2;	// Block structs and arrays by default, but not more primitive data-types
   split_datatype_config = OptionSplitDatatypes::option_struct | OptionSplitDatatypes::option_array
       | OptionSplitDatatypes::option_pointer;
